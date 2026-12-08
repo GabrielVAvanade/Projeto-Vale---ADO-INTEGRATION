@@ -1,0 +1,106 @@
+trigger:
+  - main
+  - develop
+
+pr:
+  - main
+  - develop
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  NODE_VERSION: '18.x'
+  ADO_ORG: 'VBM-IT-ADO'
+  ADO_PROJECT: 'SAP S4 - Wave 1'
+
+stages:
+  - stage: Setup
+    displayName: 'Setup & Dependencies'
+    jobs:
+      - job: InstallDependencies
+        displayName: 'Install Node Dependencies'
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(NODE_VERSION)
+            displayName: 'Setup Node.js $(NODE_VERSION)'
+
+          - script: |
+              npm install
+            displayName: 'Install npm packages'
+
+          - script: |
+              npx playwright install
+            displayName: 'Install Playwright browsers'
+
+          - script: |
+              npx playwright install-deps
+            displayName: 'Install Playwright system dependencies'
+
+  - stage: Validation
+    displayName: 'ADO Test Validation'
+    dependsOn: Setup
+    jobs:
+      - job: ValidateTests
+        displayName: 'Validate Passed Tests without Attachments'
+        continueOnError: false
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: $(NODE_VERSION)
+            displayName: 'Setup Node.js'
+
+          - script: |
+              npm install
+            displayName: 'Install dependencies'
+
+          - script: |
+              npx playwright install
+            displayName: 'Install Playwright'
+
+          - script: |
+              npx playwright test --reporter=html,json,junit
+            displayName: 'Run ADO Validation Tests'
+            env:
+              ADO_TOKEN: $(ADO_TOKEN)
+              ADO_ORG: $(ADO_ORG)
+              ADO_PROJECT: $(ADO_PROJECT)
+            continueOnError: true
+
+          - task: PublishTestResults@2
+            displayName: 'Publish Test Results'
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: '**/junit-results.xml'
+              failTaskOnFailedTests: true
+            condition: always()
+
+          - task: PublishBuildArtifacts@1
+            displayName: 'Publish Playwright Report'
+            inputs:
+              pathToPublish: 'playwright-report'
+              artifactName: 'playwright-report'
+            condition: always()
+
+          - task: PublishBuildArtifacts@1
+            displayName: 'Publish ADO Reports'
+            inputs:
+              pathToPublish: 'ado-reports'
+              artifactName: 'ado-validation-reports'
+            condition: always()
+
+  - stage: Results
+    displayName: 'Generate & Publish Results'
+    dependsOn: Validation
+    condition: always()
+    jobs:
+      - job: GenerateReport
+        displayName: 'Generate Final Report'
+        steps:
+          - script: |
+              echo "✅ Validation Pipeline Completed"
+              echo "📊 Check artifacts for detailed reports:"
+              echo "   - ado-validation-reports/: JSON, CSV, HTML reports"
+              echo "   - playwright-report/: Playwright test execution report"
+            displayName: 'Summary'

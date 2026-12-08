@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VBM SIT2 — Defect Tracking</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --vale:#007A53;--vale-l:#00A86B;--vale-dim:rgba(0,122,83,.10);--vale-bd:rgba(0,122,83,.25);
+  --acc:#A100FF;--acc-dim:rgba(161,0,255,.08);--acc-bd:rgba(161,0,255,.25);
+  --failed:#E03131;--failed-bg:rgba(224,49,49,.09);
+  --blocked:#E07B00;--blocked-bg:rgba(224,123,0,.09);
+  --na:#868E96;
+  /* severity: ordinal, worst first. Each is always printed next to its S-number,
+     so identity never rests on colour alone. */
+  --s1:#8E1F1F;--s2:#E03131;--s3:#E07B00;--s4:#2FA46F;--s0:#868E96;
+  --bg:#F4F6F5;--surface:#FFF;--border:rgba(0,0,0,.08);--border2:rgba(0,0,0,.05);
+  --text:#111827;--text2:#4B5563;--text3:#6B7280;
+  --shadow:0 2px 12px rgba(0,0,0,.07);
+}
+body{font-family:'Inter',system-ui,sans-serif;font-size:14px;line-height:1.5;background:var(--bg);color:var(--text);min-height:100vh}
+button{font-family:inherit}
+
+/* ── overlay / sign-in ── */
+#overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:var(--bg)}
+.ov-logo{display:flex;align-items:center;margin-bottom:8px}
+.ov-vale{font-size:22px;font-weight:900;color:var(--vale);letter-spacing:-.04em}
+.ov-sep{width:2px;height:28px;background:linear-gradient(to bottom,var(--vale),var(--acc));margin:0 10px;border-radius:2px}
+.ov-acc{font-size:22px;font-weight:900;color:var(--acc);letter-spacing:-.04em}
+.ov-msg{font-size:12px;color:var(--text3)}
+.ov-bar-bg{width:280px;height:3px;background:var(--border);border-radius:2px;overflow:hidden}
+.ov-bar{height:100%;background:linear-gradient(90deg,var(--vale),var(--acc));border-radius:2px;transition:width .4s ease}
+.ov-err{font-size:12px;color:var(--failed);max-width:480px;padding:14px 18px;background:var(--failed-bg);border:1px solid rgba(224,49,49,.2);border-radius:10px;display:none;text-align:left;line-height:1.6;white-space:pre-wrap}
+.pat-box{display:none;flex-direction:column;gap:10px;align-items:stretch;width:min(420px,88vw);margin-top:6px;padding:22px 24px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.10);text-align:left}
+.pat-box.open{display:flex}
+.pat-title{font-size:14px;font-weight:800;letter-spacing:-.02em}
+.pat-sub{font-size:11px;color:var(--text2);line-height:1.6}
+.pat-input{font-family:inherit;font-size:13px;color:var(--text);padding:10px 13px;border:1.5px solid var(--border);border-radius:9px;background:var(--bg);width:100%}
+.pat-input:focus{outline:none;border-color:var(--vale);background:var(--surface)}
+.pat-remember{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text2);cursor:pointer}
+.pat-remember input{width:15px;height:15px;accent-color:var(--vale);cursor:pointer}
+.pat-warn{font-size:11px;color:var(--failed);font-weight:600;display:none;line-height:1.5;white-space:pre-wrap}
+.pat-warn.show{display:block}
+.pat-go{align-self:flex-start;padding:7px 20px;font-size:12px}
+.pat-help{font-size:10.5px;color:var(--vale);text-decoration:none}
+
+/* ── header ── */
+.stickytop{position:sticky;top:0;z-index:300;background:var(--surface);box-shadow:0 1px 0 var(--border)}
+.hdr-stripe{height:4px;background:linear-gradient(90deg,var(--vale) 50%,var(--acc) 50%)}
+.hdr-inner{display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:52px;gap:12px}
+.hdr-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.hdr-logo{display:flex;align-items:center}
+.hdr-vale{font-size:16px;font-weight:900;color:var(--vale);letter-spacing:-.04em}
+.hdr-hsep{width:1.5px;height:18px;background:linear-gradient(to bottom,var(--vale),var(--acc));margin:0 8px;border-radius:2px}
+.hdr-acc{font-size:16px;font-weight:900;color:var(--acc);letter-spacing:-.04em}
+.hdr-title{font-size:13px;font-weight:600;color:var(--text2);border-left:1px solid var(--border);padding-left:12px;white-space:nowrap}
+.hdr-r{display:flex;align-items:center;gap:10px}
+.hdr-ts{font-size:11px;color:var(--text3)}
+.btn{font-size:11.5px;font-weight:600;padding:5px 14px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--text2);cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn:hover,.btn-vale:hover{border-color:var(--vale-bd);color:var(--vale);background:var(--vale-dim)}
+.btn-vale{border-color:var(--vale-bd);color:var(--vale)}
+
+/* ── toolbar ── */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px 28px;border-top:1px solid var(--border2);background:#FAFBFA}
+.tb-label{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text3)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 11px;border-radius:16px;border:1.5px solid var(--border);background:var(--surface);color:var(--text2);cursor:pointer;transition:all .12s}
+.chip:hover{border-color:var(--vale-bd)}
+.chip.on{background:var(--vale-dim);border-color:var(--vale);color:var(--vale)}
+.chip .dot{width:9px;height:9px;border-radius:50%}
+.tb-search{font-family:inherit;font-size:12.5px;padding:5px 12px;border:1.5px solid var(--border);border-radius:16px;width:210px;background:var(--surface)}
+.tb-search:focus{outline:none;border-color:var(--vale)}
+.tb-check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer}
+.tb-check input{accent-color:var(--vale);width:14px;height:14px}
+.tb-sep{width:1px;height:20px;background:var(--border)}
+.nav a{font-size:12px;font-weight:600;color:var(--text2);text-decoration:none;padding:3px 9px;border-radius:12px}
+.nav a:hover{background:var(--vale-dim);color:var(--vale)}
+.active-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 28px;background:#F1F8F5;border-top:1px solid var(--vale-bd);font-size:12px}
+.active-filters:empty{display:none}
+.af{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--vale-bd);color:var(--vale);font-weight:700;border-radius:14px;padding:2px 4px 2px 10px;cursor:pointer}
+.af b{display:inline-flex;width:18px;height:18px;border-radius:50%;align-items:center;justify-content:center;background:var(--vale-dim);font-size:12px}
+.af:hover b{background:var(--vale);color:#fff}
+
+/* ── layout ── */
+main{padding:18px 28px 40px;max-width:1700px;margin:0 auto}
+.sec{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px 18px;margin-bottom:16px;scroll-margin-top:150px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.sec-t{font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text)}
+.sec-n{font-size:12px;color:var(--text3)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid2 .sec{margin-bottom:16px}
+@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--text2);align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.lg-p{background:var(--s2)}.lg-o{background:var(--vale-l)}
+
+/* ── KPI tiles ── */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:13px 16px;border-top:4px solid var(--vale-l)}
+.kpi[data-preset]{cursor:pointer}
+.kpi[data-preset]:hover{border-color:var(--vale-bd)}
+.kpi.red{border-top-color:var(--s2)}.kpi.amber{border-top-color:var(--blocked)}.kpi.gray{border-top-color:var(--na)}.kpi.acc{border-top-color:var(--acc)}
+.kpi-v{font-size:34px;font-weight:900;letter-spacing:-.03em;line-height:1.1}
+.kpi-v small{font-size:14px;font-weight:600;color:var(--text3);letter-spacing:0;margin-left:3px}
+.kpi-l{font-size:11.5px;color:var(--text2);font-weight:600;margin-top:2px}
+.kpi-s{font-size:11px;color:var(--text3)}
+
+/* ── tables ── */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text3);text-align:left;padding:7px 9px;border-bottom:2px solid var(--border);white-space:nowrap;background:var(--surface)}
+th.r,td.r{text-align:right}
+th.c,td.c{text-align:center}
+th[data-sort]{cursor:pointer;user-select:none}
+th[data-sort]:hover{color:var(--vale)}
+th .arr{color:var(--vale);margin-left:3px}
+td{padding:8px 9px;border-bottom:1px solid var(--border2);vertical-align:middle}
+tbody tr[data-f]{cursor:pointer}
+tbody tr[data-f]:hover td{background:#F7FAF8}
+tr.sel td{background:var(--vale-dim)!important}
+tr.zero td{color:var(--text3)}
+tr.tot td{font-weight:800;border-top:2px solid var(--border);border-bottom:none;background:#FAFBFA}
+.num{font-variant-numeric:tabular-nums}
+.ws{font-weight:700}
+.poc{color:var(--text2);font-size:12.5px}
+.poc.warn{color:var(--blocked);font-style:italic}
+.wsl{color:var(--text3);font-size:11.5px;line-height:1.4;display:block;max-width:330px}
+.sev{display:inline-block;min-width:28px;text-align:center;font-size:11.5px;font-weight:800;color:#fff;border-radius:6px;padding:1px 7px}
+.sev.s1{background:var(--s1)}.sev.s2{background:var(--s2)}.sev.s3{background:var(--s3)}.sev.s4{background:var(--s4)}.sev.s0{background:var(--s0)}
+.cnt{display:inline-block;min-width:24px;text-align:center;font-weight:800;border-radius:6px;padding:1px 6px}
+.cnt.s1{background:var(--s1);color:#fff}.cnt.s2{background:var(--s2);color:#fff}
+.cnt.z{color:var(--text3);font-weight:500}
+.age-hi{color:var(--s2);font-weight:800}.age-mid{color:var(--blocked);font-weight:700}
+.stale{color:var(--s3);font-weight:700}
+
+/* two-tone magnitude bar: red = S1+S2, green = the rest. One axis, one scale. */
+.mb{display:flex;align-items:center;gap:8px;min-width:150px}
+.mb-t{flex:1;height:10px;display:flex;gap:2px;background:transparent}
+.mb-t i{display:block;height:100%;border-radius:0 4px 4px 0}
+.mb-t i.p{background:var(--s2);border-radius:4px 0 0 4px}
+.mb-t i.o{background:var(--vale-l)}
+.mb-t i.p+i.o{border-radius:0 4px 4px 0}
+.mb b{min-width:24px;text-align:right;font-size:15px}
+
+/* ── severity & aging tiles ── */
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.tile{border:1.5px solid var(--border);border-radius:12px;padding:12px 8px 10px;text-align:center;cursor:pointer;background:var(--surface);border-bottom:5px solid var(--c,var(--na));transition:all .12s}
+.tile:hover{border-color:var(--c)}
+.tile.on{background:var(--vale-dim);border-color:var(--vale);box-shadow:0 0 0 2px var(--vale-bd)}
+.tile-v{font-size:34px;font-weight:900;line-height:1.1;letter-spacing:-.03em}
+.tile-l{font-size:12px;font-weight:700;margin-top:3px}
+.tile-s{font-size:10.5px;color:var(--text3)}
+@media(max-width:700px){.tiles{grid-template-columns:repeat(3,1fr)}}
+
+/* ── ranked bars ── */
+.rb{display:grid;grid-template-columns:minmax(120px,210px) 1fr 38px 120px;align-items:center;gap:10px;padding:5px 6px;border-radius:8px;cursor:pointer}
+.rb:hover{background:#F7FAF8}
+.rb.on{background:var(--vale-dim)}
+.rb-l{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-b{height:12px;display:flex;gap:2px}
+.rb-b i{display:block;height:100%}
+.rb-b i.p{background:var(--s2);border-radius:5px 0 0 5px}
+.rb-b i.o{background:var(--vale-l);border-radius:0 5px 5px 0}
+.rb-b i.p:last-child{border-radius:5px}
+.rb-b i.o:first-child{border-radius:5px}
+.rb-n{font-weight:800;text-align:right;font-size:15px}
+.rb-s{font-size:11.5px;color:var(--text3);white-space:nowrap}
+.more{margin-top:8px}
+.empty{padding:26px;text-align:center;color:var(--text3)}
+
+/* ── list ── */
+.list td.wsl-c{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text2);font-size:12.5px}
+.list td.ed{cursor:pointer;position:relative}
+.edit-on .list td.ed{background:#FBFDFC;outline:1px dashed var(--vale-bd);outline-offset:-2px}
+.edit-on .list td.ed:hover{background:var(--vale-dim)}
+.list td.ed .pen{display:none;color:var(--vale);font-size:11px;margin-left:5px}
+.edit-on .list td.ed .pen{display:inline}
+.list td.editing{background:#fff!important;outline:2px solid var(--vale)!important;min-width:230px;cursor:default}
+.ed-box{display:flex;gap:5px;align-items:center}
+.ed-box select,.ed-box input{font-family:inherit;font-size:12.5px;padding:4px 6px;border:1.5px solid var(--border);border-radius:7px;min-width:0;flex:1;max-width:240px}
+.ed-box select:focus,.ed-box input:focus{outline:none;border-color:var(--vale)}
+.ed-box button{font-size:11.5px;font-weight:700;border-radius:7px;border:1px solid var(--border);background:#fff;padding:4px 9px;cursor:pointer}
+.ed-box button.go{background:var(--vale);color:#fff;border-color:var(--vale)}
+.ed-box button:disabled{opacity:.5;cursor:wait}
+.chip.edit.on{background:var(--acc-dim);border-color:var(--acc);color:var(--acc)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9000;max-width:min(640px,92vw);padding:11px 18px;border-radius:12px;font-size:13px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.2);display:none;white-space:pre-wrap;line-height:1.5}
+#toast.ok{display:block;background:#0B5D44;color:#fff}
+#toast.err{display:block;background:#8E1F1F;color:#fff}
+.list td.t{max-width:440px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list tr.p1 td:first-child{box-shadow:inset 4px 0 0 var(--s1)}
+.list tr.p2 td:first-child{box-shadow:inset 4px 0 0 var(--s2)}
+.wi{color:var(--vale);font-weight:700;text-decoration:none}
+.wi:hover{text-decoration:underline}
+.st{font-size:11.5px;font-weight:600;color:var(--text2);background:var(--border2);border-radius:5px;padding:1px 7px;white-space:nowrap}
+.note{font-size:11.5px;color:var(--text3);line-height:1.7;padding:4px 2px}
+.banner{background:#FFF8EC;border:1px solid rgba(224,123,0,.35);color:#8A4B00;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;line-height:1.6;display:none;white-space:pre-wrap}
+.banner.show{display:block}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<div id="overlay">
+  <div class="ov-logo"><span class="ov-vale">VALE</span><div class="ov-sep"></div><span class="ov-acc">Accenture</span></div>
+  <div class="ov-msg" id="ov-msg">Connecting to Azure DevOps…</div>
+  <div class="ov-bar-bg"><div class="ov-bar" id="ov-bar" style="width:5%"></div></div>
+  <div class="ov-err" id="ov-err"></div>
+  <div class="pat-box" id="pat-box">
+    <div class="pat-title">Azure DevOps personal access token</div>
+    <div class="pat-sub">Needs <b>Test Management (read)</b> and <b>Work Items (read)</b> on <b>VBM-IT-ADO</b>.
+      To change defects from the list it must be <b>Work Items (Read &amp; write)</b>.
+      The token is kept in this browser and never written into the file.</div>
+    <input type="password" id="pat-input" class="pat-input" autocomplete="off" placeholder="Paste your token" onkeydown="if(event.key==='Enter')submitPat()">
+    <label class="pat-remember"><input type="checkbox" id="pat-remember">Keep me signed in on this computer</label>
+    <div class="pat-warn" id="pat-warn"></div>
+    <button class="btn btn-vale pat-go" onclick="submitPat()">Connect</button>
+    <a class="pat-help" href="https://dev.azure.com/VBM-IT-ADO/_usersSettings/tokens" target="_blank">Create a token in Azure DevOps →</a>
+  </div>
+</div>
+
+<div class="stickytop">
+  <div class="hdr-stripe"></div>
+  <div class="hdr-inner">
+    <div class="hdr-brand">
+      <div class="hdr-logo"><span class="hdr-vale">VALE</span><div class="hdr-hsep"></div><span class="hdr-acc">Accenture</span></div>
+      <span class="hdr-title">SIT Cycle 2 — Defect Tracking</span>
+    </div>
+    <div class="hdr-r">
+      <span class="hdr-ts" id="updated-at"></span>
+      <button class="btn btn-vale" onclick="reloadData()">↺ Refresh</button>
+      <button class="btn btn-vale" onclick="exportList()">⇩ Export list</button>
+      <button class="btn" onclick="clearPat()" title="Forget the token stored in this browser">Sign out</button>
+    </div>
+  </div>
+  <div class="toolbar">
+    <span class="tb-label">Severity</span>
+    <span id="sev-chips"></span>
+    <button class="chip" data-preset="s12" title="Show only S1 and S2">S1 + S2 only</button>
+    <span class="tb-sep"></span>
+    <input class="tb-search" id="q" type="search" placeholder="Search id, title, person…" oninput="setQuery(this.value)">
+    <label class="tb-check" title="Closed, Rejected and Cancelled defects (and Done) are hidden by default"><input type="checkbox" id="chk-closed" onchange="setClosed(this.checked)">Include closed / rejected / cancelled</label>
+    <label class="tb-check" id="lbl-retest"><input type="checkbox" id="chk-retest" onchange="setNoRetest(this.checked)"><span id="lbl-retest-t">Exclude Ready for Retest</span></label>
+    <span class="tb-sep"></span>
+    <button class="chip edit" id="btn-edit" onclick="toggleEdit()" title="Change State, Organization or Assigned To straight in Azure DevOps">✎ Edit mode</button>
+    <span class="tb-sep"></span>
+    <span class="nav">
+      <a href="#sec-stream">Area / Work Stream</a><a href="#sec-sev">Severity</a><a href="#sec-who">Assigned To</a><a href="#sec-org">Organization</a><a href="#sec-list">Defect list</a>
+    </span>
+  </div>
+  <div class="active-filters" id="active-filters"></div>
+</div>
+
+<main>
+  <div class="banner" id="banner"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <section class="sec" id="sec-stream"></section>
+
+  <div class="grid2">
+    <section class="sec" id="sec-sev"></section>
+    <section class="sec" id="sec-age"></section>
+  </div>
+
+  <div class="grid2">
+    <section class="sec" id="sec-who"></section>
+    <section class="sec" id="sec-org"></section>
+  </div>
+
+  <section class="sec" id="sec-list"></section>
+  <div id="toast"></div>
+  <div class="note" id="foot"></div>
+</main>
+
+<script>
+/* ═════════════════════════════════════════════════════════════
+   Configuration
+   ═════════════════════════════════════════════════════════════ */
+const ORG='VBM-IT-ADO', PROJ='SAP S4 - Wave 1';
+const ITERATION='SAP S4 - Wave 1\\SIT Cycle 2';
+const PLAN_IDS=[31212,31210,29753,31408];          // SIT2 test plans, same as the execution dashboard
+const BASE=`https://dev.azure.com/${ORG}/${encodeURIComponent(PROJ)}/_apis`;
+const WI_BASE=`https://dev.azure.com/${ORG}/${encodeURIComponent(PROJ)}/_workitems/edit/`;
+
+const AGING_ALERT=14;     // days open from which the age is shown in red
+const AGING_WATCH=7;      // …and in orange
+const STALE_DAYS=3;       // days without any update before a defect counts as "stale"
+const NOT_SET='(not set)', UNASSIGNED='(Unassigned)';
+
+/* Work Stream → area group → who answers for it. The daily is run per AREA, so the
+   Work Streams of an area (R2R/FIN and R2R/Controlling → Finance) are counted
+   together. Matching ignores case, spaces and punctuation, so "S4>SAP>R2R/FIN",
+   "S4 > SAP > R2R/FIN" and "s4>sap>r2r/fin" are the same Work Stream.
+   To move a Work Stream to another area, or change a name, edit this table. */
+const STREAM_MAP=[
+  // [Work Stream as it appears in Azure DevOps, area group, responsible]
+  ['S4>SAP>R2R/FIN',          'Finance',                         'Bhaskar Ravi / Ashish Sethi'],
+  ['S4>SAP>R2R/Controlling',  'Finance',                         'Bhaskar Ravi / Ashish Sethi'],
+  ['S4>SAP>R2R/FSCM',         'Finance',                         'Bhaskar Ravi / Ashish Sethi'],   // not in the original table; same R2R family
+  ['S4>SAP>O2C-SD',           'Commercial',                      'Bhaskar Ravi / Ashish Sethi'],
+  ['S4>SAP>O2C-Basic TM',     'Commercial',                      'Bhaskar Ravi / Ashish Sethi'],
+  ['S4>SAP>P2P/MM',           'Procurement and Logistics',       'Bhaskar Ravi / Ashish Sethi'],
+  ['S4>SAP>P2P/WM',           'Procurement and Logistics',       'Bhaskar Ravi / Ashish Sethi'],
+  ['S4>SAP>MFG/PP-QM-PM',     'Operations and Asset Management', 'Bhaskar Ravi / Ashish Sethi'],
+  ['S4>SAP>PLM && EHS',       'HSE and ESG',                     'Francisco / Armand'],
+  ['S4>SAP>EHS-WM',           'HSE and ESG',                     'Francisco / Armand'],
+  ['S4>SAP>P2P/Coupa',        'Coupa',                           'Gabriel Santa Rosa Redigolo'],
+  ['S4>SAP>Security',         'Security',                        'Vaishnavi Vivek Javalkar'],
+  ['S4>SAP>Data Migration',   'Data Migration',                  'Anna Barbosa'],
+  ['S4>SAP>Integrations',     'Integrations',                    'Suman Jadhav'],
+  ['S4>SAP',                  'SAP',                             'Bhaskar Ravi / Ashish Sethi'],
+  ['ABAP',                    'ABAP',                            'Rahul / Ketkee'],
+  ['Non S4>Other IT Apps',    'Applications',                    'Pravin Jaiswal'],
+  ['Non S4>Other IT Apps>Local','Applications',                  'Pravin Jaiswal'],
+  ['Testing',                 'Testing',                         'Jefferson Silva'],
+  ['TBD',                     'New',                             'Jefferson Silva'],
+];
+const streamKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+const GROUPS=new Map();            // area -> {name, owners[], streams[]}
+const GROUP_OF_STREAM=new Map();   // normalised Work Stream (or area name) -> area
+for(const[ws,area,owner]of STREAM_MAP){
+  if(!GROUPS.has(area))GROUPS.set(area,{name:area,owners:[],streams:[]});
+  const g=GROUPS.get(area);
+  if(!g.owners.includes(owner))g.owners.push(owner);
+  g.streams.push(ws);
+  GROUP_OF_STREAM.set(streamKey(ws),area);
+}
+/* The field may also hold the area name itself ("Finance"); a Work Stream key wins if both exist */
+for(const area of GROUPS.keys())if(!GROUP_OF_STREAM.has(streamKey(area)))GROUP_OF_STREAM.set(streamKey(area),area);
+const ownerOf=area=>GROUPS.get(area)?.owners.join(' · ')||null;
+
+const SEV_META={
+  1:{lbl:'S1',name:'Critical',cls:'s1',color:'var(--s1)'},
+  2:{lbl:'S2',name:'High',    cls:'s2',color:'var(--s2)'},
+  3:{lbl:'S3',name:'Medium',  cls:'s3',color:'var(--s3)'},
+  4:{lbl:'S4',name:'Low',     cls:'s4',color:'var(--s4)'},
+  n:{lbl:'—', name:'No severity',cls:'s0',color:'var(--s0)'},
+};
+const SEV_ORDER=['1','2','3','4','n'];
+const AGE_BUCKETS=[
+  {k:'0-2',  lbl:'0 – 2 days'},
+  {k:'3-7',  lbl:'3 – 7 days'},
+  {k:'8-14', lbl:'8 – 14 days'},
+  {k:'15-30',lbl:'15 – 30 days'},
+  {k:'>30',  lbl:'Over 30 days'},
+];
+
+/* Defects carrying these tags are not real defects (same rule as the execution dashboard) */
+const EXCLUDED_BUG_TAGS=/^(demo|test data|sample)$/i;
+const CLOSED_STATES=/^(closed|cancelled|canceled|rejected|done)$/i;
+/* Fixed and waiting for the tester to confirm — still open, but not what the fixers owe */
+const RETEST_STATE=/^ready\s*for\s*re-?test$/i;
+const isReadyForRetest=b=>RETEST_STATE.test((b.state||'').trim());
+
+/* ═════════════════════════════════════════════════════════════
+   Azure DevOps access — token kept in the browser, never in this file
+   ═════════════════════════════════════════════════════════════ */
+const PAT_KEY='vbm-sit-pat';       // same key as the execution dashboard: sign in once for both
+let PAT='',AUTH='';
+function setPat(token,remember){
+  PAT=String(token||'').trim();AUTH='Basic '+btoa(':'+PAT);
+  try{sessionStorage.setItem(PAT_KEY,PAT);if(remember)localStorage.setItem(PAT_KEY,PAT);else localStorage.removeItem(PAT_KEY);}catch(e){}
+}
+function loadPat(){
+  try{const t=sessionStorage.getItem(PAT_KEY)||localStorage.getItem(PAT_KEY);if(t){PAT=t;AUTH='Basic '+btoa(':'+PAT);return true}}catch(e){}
+  return false;
+}
+function clearPat(){PAT='';AUTH='';try{sessionStorage.removeItem(PAT_KEY);localStorage.removeItem(PAT_KEY)}catch(e){}location.reload()}
+
+class AdoAuthError extends Error{constructor(m){super(m);this.name='AdoAuthError';this.isAuth=true}}
+/* Azure DevOps answers a rejected token with 203 and an HTML sign-in page, which
+   is a 2xx — so the status alone cannot be trusted. */
+async function adoCheck(r,label){
+  const ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(r.status===203||r.status===401||(r.ok&&ct.includes('text/html')))
+    throw new AdoAuthError('Azure DevOps did not accept the token (it may have expired or lost its permissions).');
+  if(r.status===403)throw new AdoAuthError('The token lacks permission for this project. It needs Test Management (read) and Work Items (read).');
+  if(!r.ok){const t=await r.text().catch(()=>'');throw new Error(`HTTP ${r.status} ${label}\n${t.slice(0,300)}`)}
+}
+async function adoGet(url){const r=await fetch(url,{headers:{Authorization:AUTH}});await adoCheck(r,'→ '+url.replace(/.*_apis/,'_apis'));return r.json()}
+async function adoPost(path,body){
+  const r=await fetch(`${BASE}/${path}`,{method:'POST',headers:{Authorization:AUTH,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  await adoCheck(r,`[${path}]`);return r.json();
+}
+async function batchFetch(ids,fields){
+  const all=[];
+  for(let i=0;i<ids.length;i+=200){
+    const d=await adoPost('wit/workitemsbatch?api-version=7.1',{ids:ids.slice(i,i+200),fields});
+    all.push(...(d.value||[]));
+  }
+  return all;
+}
+async function fetchWithRelations(ids){
+  const all=[];
+  for(let i=0;i<ids.length;i+=200){
+    const chunk=ids.slice(i,i+200);
+    try{const d=await adoGet(`${BASE}/wit/workitems?ids=${chunk.join(',')}&$expand=relations&api-version=7.1`);all.push(...(d.value||[]))}
+    catch(e){if(e.isAuth)throw e;console.warn('Relations chunk failed:',e.message)}
+  }
+  return all;
+}
+
+/* A custom field's reference name is not known up front, and asking for one that
+   does not exist fails the WHOLE batch with HTTP 400. So names are probed on a
+   couple of ids first, and if no guess answers the real name is read off a full
+   work item. */
+async function probeField(candidates,ids){
+  if(!ids.length)return null;
+  for(const f of candidates){
+    try{const d=await adoPost('wit/workitemsbatch?api-version=7.1',{ids:ids.slice(0,2),fields:['System.Id',f]});if(d&&d.value)return f}catch(e){if(e.isAuth)throw e}
+  }
+  return null;
+}
+async function discoverFieldByName(ids,re,label){
+  const seen=new Set();
+  for(const id of ids.slice(0,12)){
+    try{
+      const d=await adoGet(`${BASE}/wit/workitems/${id}?api-version=7.1`);
+      for(const[k,v]of Object.entries(d.fields||{})){seen.add(k);if(re.test(k))return{field:k,sample:v}}
+    }catch(e){if(e.isAuth)throw e}
+  }
+  console.warn(`⚠️ No field matching ${re} for ${label}. Fields seen:`,[...seen]);
+  return null;
+}
+async function discoverFieldByValue(ids,valueRe,label){
+  for(const id of ids.slice(0,15)){
+    try{
+      const d=await adoGet(`${BASE}/wit/workitems/${id}?api-version=7.1`);
+      for(const[k,v]of Object.entries(d.fields||{})){
+        if(!k.startsWith('Custom.'))continue;
+        const val=typeof v==='object'?(v?.displayName||''):String(v??'');
+        if(valueRe.test(val)){console.log(`🔎 ${label}: matched by value in "${k}"`);return k}
+      }
+    }catch(e){if(e.isAuth)throw e}
+  }
+  return null;
+}
+async function resolveField(candidates,re,ids,label,valueRe){
+  const byGuess=await probeField(candidates,ids);
+  if(byGuess){
+    try{
+      const d=await adoPost('wit/workitemsbatch?api-version=7.1',{ids:ids.slice(0,60),fields:['System.Id',byGuess]});
+      if((d.value||[]).some(it=>it.fields?.[byGuess]))return byGuess;
+      console.warn(`⚠️ "${byGuess}" exists for ${label} but is empty on every sampled item — looking further.`);
+    }catch(e){if(e.isAuth)throw e;return byGuess}
+  }
+  const found=await discoverFieldByName(ids,re,label);
+  if(found){console.log(`🔎 ${label}: using "${found.field}" (e.g. ${JSON.stringify(found.sample)})`);return found.field}
+  if(valueRe){const v=await discoverFieldByValue(ids,valueRe,label);if(v)return v}
+  return byGuess;
+}
+
+const WS_CANDIDATES=[
+  'Custom.AssignedWorkStream','Custom.AssignedWorkstream','Custom.AssignedWorkStreamforDefectFix',
+  'Custom.WorkStream','Custom.Workstream','Custom.WorkStreamAssigned','Custom.Work_Stream',
+];
+const WS_RE=/work.?stream/i;
+const WS_VALUE_RE=/^\s*(ABAP|BASIS|EHS|OTC.?SD|PP.?QM|Coupa|Integration|Security|Data\s*[–-]\s*SNP)\s*$/i;
+/* "Assigned Organization for Defect Fix" — anchored on "defect" because the form
+   also carries "Created By Organization". */
+const ORG_CANDIDATES=[
+  'Custom.AssignedOrganizationforDefectFix','Custom.AssignedOrganizationForDefectFix',
+  'Custom.AssignedOrgforDefectFix','Custom.AssignedOrganization_DefectFix',
+  'Custom.OrganizationForDefectFix','Custom.AssignedOrganization',
+];
+const ORG_RE=/org\w*[^.]*defect|defect[^.]*org|assigned.?organization/i;
+
+/* ═════════════════════════════════════════════════════════════
+   Helpers
+   ═════════════════════════════════════════════════════════════ */
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+const nf=n=>Number(n).toLocaleString('en-US');
+function setProgress(p,m){document.getElementById('ov-bar').style.width=p+'%';document.getElementById('ov-msg').textContent=m}
+/* Field values arrive as text, HTML, or an identity object depending on the field type */
+function fieldText(v){
+  if(v===null||v===undefined)return '';
+  if(typeof v==='object')return String(v.displayName||v.name||'').trim();
+  return String(v).replace(/<\s*(br|\/div|\/p|\/li)\s*\/?>/gi,' ').replace(/<[^>]*>/g,'')
+    .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>')
+    .replace(/\s+/g,' ').trim();
+}
+function sevRank(s){
+  const v=String(s||'').toUpperCase();
+  let m=/S\s*([1-4])\b/.exec(v);if(m)return Number(m[1]);
+  if(/CRITICAL|BLOCKER/.test(v))return 1;
+  if(/HIGH/.test(v))return 2;
+  if(/MEDIUM/.test(v))return 3;
+  if(/LOW|MINOR|TRIVIAL/.test(v))return 4;
+  m=/^\s*([1-4])\b/.exec(v);if(m)return Number(m[1]);
+  return null;
+}
+const isOpen=b=>!CLOSED_STATES.test((b.state||'').trim());
+const spreadNewest=(ids,n)=>[...ids].sort((a,b)=>b-a).slice(0,n);   // newest first: recently added fields are populated there
+
+/* ═════════════════════════════════════════════════════════════
+   Test status — drives "TCs impacted"
+   A test case is impacted while it has not Passed and is not N/A.
+   Read from the test points of the SIT2 plans: one call per plan when the plan
+   answers that way, otherwise suite by suite — the same fallback the execution
+   dashboard uses.
+   ═════════════════════════════════════════════════════════════ */
+function normO(raw,resultState){
+  const st=String(resultState||'').toLowerCase().replace(/[\s_-]/g,'');
+  const s=String(raw||'').toLowerCase().replace(/[\s_-]/g,'');
+  if(s==='passed')return'Passed';if(s==='failed')return'Failed';if(s==='blocked')return'Blocked';if(s==='notapplicable')return'NotApplicable';
+  if(s==='inprogress'||s==='paused')return'Ongoing';
+  if(st==='inprogress'||st==='paused'||st==='pending'||st==='queued')return'Ongoing';
+  return'Pending';
+}
+let pendingTcIds=null;       // Set of test-case ids not yet Passed / N/A — null when points could not be read
+let TC_DIAG=[];              // why, per plan, when the status could not be read
+
+/* GET that also hands back the paging token, which Azure DevOps puts in a response
+   HEADER and not in the body. */
+async function adoGetFull(url){
+  const r=await fetch(url,{headers:{Authorization:AUTH}});
+  await adoCheck(r,'→ '+url.replace(/.*_apis/,'_apis'));
+  const body=await r.json();
+  return{body,token:r.headers.get('x-ms-continuationtoken')||null};
+}
+/* Follows the paging token to the end. A single call returns at most a few
+   thousand rows, so stopping after the first page silently loses the rest. */
+async function pagedGet(baseUrl,maxPages=60){
+  const all=[];let token=null,page=0;
+  do{
+    page++;
+    const{body,token:next}=await adoGetFull(token?`${baseUrl}&continuationToken=${encodeURIComponent(token)}`:baseUrl);
+    const arr=body.value||body.testPoints||body.testSuites||[];
+    all.push(...arr);
+    token=next||null;
+    if(!token&&body.nextLink){const m=/continuationToken=([^&]+)/i.exec(body.nextLink);token=m?decodeURIComponent(m[1]):null}
+    if(!arr.length)break;
+  }while(token&&page<maxPages);
+  return all;
+}
+async function parallelLimit(tasks,limit=8){
+  let idx=0;
+  await Promise.all(Array.from({length:Math.min(limit,tasks.length)},async()=>{
+    while(idx<tasks.length){const i=idx++;await tasks[i]()}
+  }));
+}
+
+/* Every point of a plan in one go. Not every Azure DevOps server offers this call
+   (here it answers 404 for every plan), and that is not a failure: the suite walk
+   below gives the same data. So its errors are only logged for the curious, never
+   reported on screen — a gap only matters if the walk fails too. Once it has
+   answered 404 for one plan it is not tried again for the others. */
+let BULK_POINTS_AVAILABLE=true;
+async function pointsOfPlanBulk(plan){
+  if(!BULK_POINTS_AVAILABLE)return[];
+  const urls=[
+    `${BASE}/testplan/Plans/${plan}/suites/TestPoint?api-version=7.1&includePointDetails=true&$top=2000`,
+    `${BASE}/testplan/Plans/${plan}/TestPoint?api-version=7.1&includePointDetails=true&$top=2000`,
+  ];
+  let notFound=0;
+  for(const url of urls){
+    try{const arr=await pagedGet(url);if(arr.length)return arr}
+    catch(e){
+      if(e.isAuth)throw e;
+      if(/HTTP 404/.test(e.message))notFound++;
+      console.debug(`Plan ${plan}: all-points call unavailable —`,String(e.message).split('\n')[0]);
+    }
+  }
+  if(notFound===urls.length){BULK_POINTS_AVAILABLE=false;console.log('ℹ️ All-points call not offered here; reading suite by suite.')}
+  return[];
+}
+/* Slower, but it is what the execution dashboard falls back to: list the plan's
+   suites and read each one's points. */
+async function pointsOfPlanBySuite(plan){
+  let suites=[];
+  const urls=[
+    `${BASE}/testplan/Plans/${plan}/suites?api-version=7.1&$expand=children`,
+    `${BASE}/test/Plans/${plan}/suites?api-version=5.0`,
+  ];
+  for(const url of urls){
+    try{suites=await pagedGet(url);if(suites.length)break}
+    catch(e){if(e.isAuth)throw e;TC_DIAG.push(`plan ${plan} (suite list): ${String(e.message).split('\n')[0]}`)}
+  }
+  const ids=new Set();
+  const walk=arr=>{for(const x of arr||[]){if(x.id!=null)ids.add(x.id);if(x.children?.length)walk(x.children);if(x.suites?.length)walk(x.suites)}};
+  walk(suites);
+  if(!ids.size){TC_DIAG.push(`plan ${plan}: no suites found`);return[]}
+  const out=[];let done=0,failed=0,firstErr='';
+  await parallelLimit([...ids].map(sid=>async()=>{
+    const urls2=[
+      `${BASE}/testplan/Plans/${plan}/Suites/${sid}/TestPoint?api-version=7.1&includePointDetails=true&$top=500`,
+      `${BASE}/test/Plans/${plan}/Suites/${sid}/points?api-version=5.0&includePointDetails=true`,
+    ];
+    let got=null;
+    for(const u of urls2){
+      try{got=await pagedGet(u,30);break}
+      catch(e){if(e.isAuth)throw e;firstErr=firstErr||String(e.message).split('\n')[0]}
+    }
+    if(got)out.push(...got);else failed++;
+    done++;
+    if(done%10===0||done===ids.size)setProgress(75+Math.round(done/ids.size*10),`Reading test points… suite ${done} of ${ids.size}`);
+  }),10);
+  if(failed)TC_DIAG.push(`plan ${plan}: ${failed} of ${ids.size} suite(s) could not be read (${firstErr})`);
+  return out;
+}
+
+async function loadTcStatus(){
+  TC_DIAG=[];
+  BULK_POINTS_AVAILABLE=true;
+  const byTc=new Map();
+  let total=0;
+  for(const plan of PLAN_IDS){
+    let pts=await pointsOfPlanBulk(plan);
+    let how='one call';
+    if(!pts.length){how='suite by suite';pts=await pointsOfPlanBySuite(plan)}
+    for(const p of pts){
+      const ref=p.testCaseReference||p.testCase||{};
+      const id=ref.id??ref.testCaseId??p.testCaseId;
+      if(!id)continue;
+      const o=normO(p.results?.outcome??p.lastResultDetails?.outcome??p.outcome??'',
+                    p.results?.lastResultState??p.lastResultState??p.results?.state??'');
+      if(!byTc.has(id))byTc.set(id,[]);
+      byTc.get(id).push(o);total++;
+    }
+    console.log(`📍 Plan ${plan}: ${pts.length} test point(s), read ${how}`);
+  }
+  if(!byTc.size)return null;
+  console.log(`✅ ${total} test point(s) over ${byTc.size} test case(s) in ${PLAN_IDS.length} plan(s)`);
+  if(TC_DIAG.length)console.warn('Some test points could not be read:',TC_DIAG);
+  return new Set([...byTc].filter(([,os])=>os.some(o=>o!=='Passed'&&o!=='NotApplicable')).map(([id])=>id));
+}
+
+/* ═════════════════════════════════════════════════════════════
+   Load the defects
+   ═════════════════════════════════════════════════════════════ */
+let BUGS=[];
+let FIELDS={ws:null,org:null};
+let LOAD_NOTES=[];
+
+async function loadBugs(){
+  LOAD_NOTES=[];
+  setProgress(10,'Finding defects in SIT Cycle 2…');
+  const q={query:`SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] IN ('Bug','Defect') AND [System.IterationPath] = '${ITERATION}' ORDER BY [System.Id]`};
+  const w=await adoPost('wit/wiql?api-version=7.1',q);
+  const ids=(w.workItems||[]).map(x=>x.id);
+  console.log(`🐛 ${ids.length} defect(s) in ${ITERATION}`);
+  if(!ids.length){BUGS=[];return}
+
+  setProgress(25,'Locating the Work Stream and Organization fields…');
+  const sample=spreadNewest(ids,40);
+  FIELDS.ws =await resolveField(WS_CANDIDATES,WS_RE,sample,'Assigned Work Stream',WS_VALUE_RE);
+  FIELDS.org=await resolveField(ORG_CANDIDATES,ORG_RE,sample,'Assigned Organization for Defect Fix');
+  if(!FIELDS.ws)LOAD_NOTES.push('The "Assigned Work Stream" field was not found on the defects, so every defect shows as (not set) under Work Stream. '+
+    'The field names the dashboard saw are listed in the browser console (F12).');
+  if(!FIELDS.org)LOAD_NOTES.push('The "Assigned Organization" field was not found, so every defect shows as (not set) under Organization.');
+
+  setProgress(40,`Reading ${ids.length} defects…`);
+  const items=await batchFetch(ids,[
+    'System.Id','System.Rev','System.Title','System.State','System.WorkItemType','System.AssignedTo',
+    'System.CreatedDate','System.ChangedDate','System.Tags',
+    'Microsoft.VSTS.Common.Severity','Custom.DefectSeverity','Microsoft.VSTS.Common.Priority',
+    'Microsoft.VSTS.Common.ClosedDate','Microsoft.VSTS.Common.ResolvedDate',
+    ...(FIELDS.ws?[FIELDS.ws]:[]),...(FIELDS.org?[FIELDS.org]:[]),
+  ]);
+
+  setProgress(60,'Reading linked test cases…');
+  const links=new Map();
+  try{
+    for(const it of await fetchWithRelations(ids)){
+      const set=new Set();
+      for(const r of(it.relations||[])){
+        if(r.rel==='AttachedFile')continue;
+        const rid=Number(String(r.url||'').split('/').pop());
+        if(rid&&!isNaN(rid)&&rid!==it.id)set.add(rid);
+      }
+      links.set(it.id,[...set]);
+    }
+  }catch(e){if(e.isAuth)throw e;console.warn('Relations failed:',e.message)}
+
+  setProgress(75,'Reading test execution status…');
+  let tcErr='';
+  try{pendingTcIds=await loadTcStatus()}catch(e){if(e.isAuth)throw e;console.warn('Test points failed:',e.message);tcErr=String(e.message).split('\n')[0];pendingTcIds=null}
+  if(!pendingTcIds){
+    const why=[...(tcErr?[tcErr]:[]),...TC_DIAG].slice(0,6).join('\n  · ');
+    LOAD_NOTES.push('Test execution status could not be read, so "TCs impacted" is not available.'+(why?'\nReason:\n  · '+why:'\nAzure DevOps returned no test points for the plans '+PLAN_IDS.join(', ')+'.'));
+  }else if(TC_DIAG.length){
+    LOAD_NOTES.push('Part of the test execution status could not be read, so "TCs impacted" may be understated:\n  · '+TC_DIAG.slice(0,6).join('\n  · '));
+  }
+
+  const now=Date.now(),DAY=86400000;
+  BUGS=items.filter(it=>{const t=String(it.fields?.['System.WorkItemType']||'').toLowerCase();return t.includes('bug')||t.includes('defect')})
+    .map(it=>{
+      const f=it.fields||{};
+      const tags=String(f['System.Tags']||'');
+      const created=f['System.CreatedDate']?new Date(f['System.CreatedDate']).getTime():null;
+      const changed=f['System.ChangedDate']?new Date(f['System.ChangedDate']).getTime():null;
+      const closedAt=f['Microsoft.VSTS.Common.ClosedDate']||f['Microsoft.VSTS.Common.ResolvedDate'];
+      const state=String(f['System.State']||'');
+      const open=!CLOSED_STATES.test(state.trim());
+      const end=open?now:(closedAt?new Date(closedAt).getTime():(changed||now));
+      const sev=sevRank(f['Custom.DefectSeverity']||f['Microsoft.VSTS.Common.Severity']);
+      const tcIds=links.get(it.id)||[];
+      return{
+        id:it.id,title:f['System.Title']||'',state,
+        sev,sevKey:sev?String(sev):'n',
+        stream:FIELDS.ws?fieldText(f[FIELDS.ws]):'',
+        org:FIELDS.org?fieldText(f[FIELDS.org]):'',
+        who:fieldText(f['System.AssignedTo']),
+        whoUnique:(f['System.AssignedTo']&&typeof f['System.AssignedTo']==='object')?(f['System.AssignedTo'].uniqueName||''):'',
+        rev:f['System.Rev'],type:String(f['System.WorkItemType']||'Bug'),
+        aging:created!=null?Math.max(0,Math.floor((end-created)/DAY)):null,
+        sinceUpdate:changed!=null?Math.max(0,Math.floor((now-changed)/DAY)):null,
+        tcIds,
+        impacted:pendingTcIds?tcIds.filter(id=>pendingTcIds.has(id)):null,
+        tags,
+      };
+    })
+    .filter(b=>!String(b.tags).split(';').map(x=>x.trim()).some(t=>EXCLUDED_BUG_TAGS.test(t)));
+
+  /* A Work Stream the table does not know would otherwise be chased by nobody */
+  const unknown=[...new Set(BUGS.map(b=>b.stream).filter(s=>s&&!GROUP_OF_STREAM.has(streamKey(s))))];
+  if(unknown.length)console.warn('Work Stream value(s) with no entry in STREAM_MAP:',unknown);
+  console.log(`✅ ${BUGS.length} defect(s) loaded · work stream field: ${FIELDS.ws||'—'} · organization field: ${FIELDS.org||'—'}`);
+}
+
+/* ═════════════════════════════════════════════════════════════
+   Filters — click a row, tile or bar to narrow everything to it.
+   Each panel ignores its OWN filter so it keeps showing its alternatives.
+   ═════════════════════════════════════════════════════════════ */
+const F={stream:null,sev:new Set(),org:null,who:null,age:new Set(),closed:false,noRetest:false,q:''};
+/* The area a defect belongs to; an unmapped Work Stream stays visible under its own name */
+const canonStream=b=>GROUP_OF_STREAM.get(streamKey(b.stream))||b.stream.trim()||NOT_SET;
+const rawStream=b=>b.stream.trim()||NOT_SET;
+const orgOf=b=>b.org.trim()||NOT_SET;
+const whoOf=b=>b.who.trim()||UNASSIGNED;
+const ageKey=a=>a==null?'n':a<=2?'0-2':a<=7?'3-7':a<=14?'8-14':a<=30?'15-30':'>30';
+
+function matches(b,skip){
+  if(!F.closed&&!isOpen(b))return false;
+  if(F.noRetest&&isReadyForRetest(b))return false;
+  if(skip!=='stream'&&F.stream&&canonStream(b)!==F.stream)return false;
+  if(skip!=='sev'&&F.sev.size&&!F.sev.has(b.sevKey))return false;
+  if(skip!=='org'&&F.org&&orgOf(b)!==F.org)return false;
+  if(skip!=='who'&&F.who&&whoOf(b)!==F.who)return false;
+  if(skip!=='age'&&F.age.size&&!F.age.has(ageKey(b.aging)))return false;
+  if(F.q){
+    const hay=`${b.id} ${b.title} ${b.who} ${b.stream} ${b.org} ${b.state}`.toLowerCase();
+    if(!hay.includes(F.q.toLowerCase()))return false;
+  }
+  return true;
+}
+const bugsFor=skip=>BUGS.filter(b=>matches(b,skip));
+
+function toggle(k,v){
+  if(k==='sev'||k==='age'){F[k].has(v)?F[k].delete(v):F[k].add(v)}
+  else F[k]=F[k]===v?null:v;
+  renderAll();
+}
+function setPreset(p){
+  if(p==='s12'){const on=F.sev.size===2&&F.sev.has('1')&&F.sev.has('2');F.sev=on?new Set():new Set(['1','2'])}
+  if(p==='old'){const on=F.age.size===2&&F.age.has('15-30')&&F.age.has('>30');F.age=on?new Set():new Set(['15-30','>30'])}
+  renderAll();
+}
+function setQuery(v){F.q=v.trim();renderAll()}
+function setClosed(on){F.closed=!!on;renderAll()}
+function setNoRetest(on){F.noRetest=!!on;renderAll()}
+function clearAll(){F.stream=F.org=F.who=null;F.sev=new Set();F.age=new Set();F.q='';document.getElementById('q').value='';renderAll()}
+
+document.addEventListener('click',e=>{
+  const p=e.target.closest('[data-preset]');if(p){setPreset(p.dataset.preset);return}
+  if(e.target.closest('a'))return;
+  const ed=e.target.closest('td[data-edit]');
+  if(ed){if(EDIT&&!ed.classList.contains('editing'))startEdit(ed);return}
+  const t=e.target.closest('[data-f]');if(t)toggle(t.dataset.f,t.dataset.v);
+  const s=e.target.closest('th[data-sort]');if(s)sortBy(s.dataset.sort);
+});
+
+/* ═════════════════════════════════════════════════════════════
+   Editing — State, Organization and Assigned To, written straight to Azure DevOps
+
+   Off until "Edit mode" is switched on, so browsing in a meeting cannot change
+   anything by accident. Each change is one PATCH on one work item, made with the
+   token's owner, so Azure DevOps records who changed it in the item's history.
+   The call carries the revision that was read: if somebody else edited the
+   defect in the meantime it is refused instead of overwriting them.
+   Azure DevOps stays the judge — transition rules, required fields and valid
+   people are enforced there and the refusal is shown here as it was written.
+   ═════════════════════════════════════════════════════════════ */
+let EDIT=false;
+function toggleEdit(){
+  EDIT=!EDIT;
+  document.getElementById('btn-edit').classList.toggle('on',EDIT);
+  document.body.classList.toggle('edit-on',EDIT);
+  if(EDIT)toast('Edit mode on — changes are saved to Azure DevOps. The token needs Work Items (Read & write).','ok',5000);
+  renderList();
+}
+let _toastT=null;
+function toast(msg,kind,ms){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className=kind||'ok';
+  clearTimeout(_toastT);_toastT=setTimeout(()=>{t.className=''},ms||4000);
+}
+
+/* Valid values come from Azure DevOps, never from a list typed here */
+const _statesCache=new Map(), _orgCache=new Map();
+async function statesOf(type){
+  if(_statesCache.has(type))return _statesCache.get(type);
+  let list=[];
+  try{
+    const d=await adoGet(`${BASE}/wit/workitemtypes/${encodeURIComponent(type)}/states?api-version=7.1`);
+    list=(d.value||[]).map(x=>x.name);
+  }catch(e){if(e.isAuth)throw e;console.warn('States unavailable for',type,e.message)}
+  if(!list.length)list=[...new Set(BUGS.filter(b=>b.type===type).map(b=>b.state))].filter(Boolean);
+  _statesCache.set(type,list);return list;
+}
+async function orgValuesOf(type){
+  if(_orgCache.has(type))return _orgCache.get(type);
+  let list=[];
+  try{
+    const d=await adoGet(`${BASE}/wit/workitemtypes/${encodeURIComponent(type)}/fields/${FIELDS.org}?$expand=allowedValues&api-version=7.1`);
+    list=(d.allowedValues||[]).map(String);
+  }catch(e){if(e.isAuth)throw e;console.warn('Organization values unavailable:',e.message)}
+  if(!list.length)list=[...new Set(BUGS.map(b=>b.org.trim()).filter(Boolean))].sort();
+  _orgCache.set(type,list);return list;
+}
+function knownPeople(){
+  const m=new Map();
+  for(const b of BUGS)if(b.who&&!m.has(b.who))m.set(b.who,b.whoUnique||b.who);
+  return m;
+}
+
+async function startEdit(td){
+  const b=BUGS.find(x=>x.id===Number(td.dataset.id));
+  if(!b)return;
+  const kind=td.dataset.edit;
+  td.classList.add('editing');
+  td.innerHTML='<span class="sec-n">loading options…</span>';
+  let control='';
+  try{
+    if(kind==='state'){
+      const opts=await statesOf(b.type);
+      control=`<select id="ed-in">${opts.map(o=>`<option ${o===b.state?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+    }else if(kind==='org'){
+      const opts=await orgValuesOf(b.type);
+      const cur=b.org.trim();
+      control=`<select id="ed-in"><option value="">(not set)</option>${
+        (cur&&!opts.includes(cur)?[cur,...opts]:opts).map(o=>`<option ${o===cur?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+    }else{
+      control=`<input id="ed-in" list="ed-people" value="${esc(b.who)}" placeholder="Name or e-mail — empty = unassigned">
+        <datalist id="ed-people">${[...knownPeople().keys()].sort().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+    }
+  }catch(e){td.classList.remove('editing');renderList();return toast(e.message,'err',7000)}
+  td.innerHTML=`<div class="ed-box">${control}<button class="go" id="ed-go">Save</button><button id="ed-x">✕</button></div>`;
+  const inp=td.querySelector('#ed-in');
+  inp.focus();
+  const go=td.querySelector('#ed-go'),x=td.querySelector('#ed-x');
+  x.onclick=()=>renderList();
+  inp.onkeydown=ev=>{if(ev.key==='Enter')go.click();if(ev.key==='Escape')renderList()};
+  go.onclick=async()=>{
+    go.disabled=x.disabled=true;go.textContent='Saving…';
+    try{await saveEdit(b,kind,inp.value.trim())}
+    catch(e){go.disabled=x.disabled=false;go.textContent='Save';toast(e.message,'err',9000)}
+  };
+}
+
+async function adoPatchItem(id,ops){
+  const r=await fetch(`${BASE}/wit/workitems/${id}?api-version=7.1`,
+    {method:'PATCH',headers:{Authorization:AUTH,'Content-Type':'application/json-patch+json'},body:JSON.stringify(ops)});
+  const ct=(r.headers.get('content-type')||'').toLowerCase();
+  if(r.status===203||r.status===401||(r.ok&&ct.includes('text/html')))
+    throw new Error('Azure DevOps did not accept the token. Sign out and in again.');
+  if(r.status===403)
+    throw new Error('This token can read but not change defects. Create a token with "Work Items — Read & write", then use Sign out and sign in with it.');
+  let body=null;try{body=await r.json()}catch(e){}
+  if(r.status===409||r.status===412)
+    throw new Error(`#${id} was changed by someone else after this page loaded. Use Refresh and try again.`);
+  if(!r.ok)throw new Error(`#${id}: ${(body&&body.message)||('HTTP '+r.status)}`);
+  return body;
+}
+
+async function saveEdit(b,kind,val){
+  const field={state:'System.State',org:FIELDS.org,who:'System.AssignedTo'}[kind];
+  let send=val,show=val;
+  if(kind==='who'&&val){const known=knownPeople();send=known.get(val)||val}   // a known name goes by its e-mail
+  const cur={state:b.state,org:b.org.trim(),who:b.who}[kind];
+  if(val===cur)return renderList();
+  if(kind==='state'&&!val)throw new Error('Pick a state.');
+  const ops=[{op:'test',path:'/rev',value:b.rev},{op:'add',path:'/fields/'+field,value:send}];
+  const res=await adoPatchItem(b.id,ops);
+  // what Azure DevOps stored is what is shown, not what was typed
+  const f=res?.fields||{};
+  b.rev=res?.rev??b.rev;
+  b.sinceUpdate=0;
+  if(kind==='state')b.state=f['System.State']||val;
+  if(kind==='org')b.org=fieldText(f[FIELDS.org])||val;
+  if(kind==='who'){
+    const a=f['System.AssignedTo'];
+    b.who=fieldText(a)||val;b.whoUnique=(a&&a.uniqueName)||b.whoUnique;
+  }
+  renderAll();
+  toast(`#${b.id} updated in Azure DevOps — ${{state:'State',org:'Organization',who:'Assigned to'}[kind]}: ${show||'(empty)'}`,'ok',4500);
+}
+
+/* ═════════════════════════════════════════════════════════════
+   Aggregation
+   ═════════════════════════════════════════════════════════════ */
+function agg(list){
+  const a={n:list.length,sev:{1:0,2:0,3:0,4:0,n:0},p12:0,oldest:null,avg:null,stale:0,tcs:new Set()};
+  let sum=0,cnt=0;
+  for(const b of list){
+    a.sev[b.sevKey]++;
+    if(b.sev===1||b.sev===2)a.p12++;
+    if(b.aging!=null){sum+=b.aging;cnt++;if(a.oldest==null||b.aging>a.oldest)a.oldest=b.aging}
+    if(b.sinceUpdate!=null&&b.sinceUpdate>=STALE_DAYS)a.stale++;
+    for(const id of(b.impacted||[]))a.tcs.add(id);
+  }
+  a.avg=cnt?Math.round(sum/cnt):null;
+  return a;
+}
+const ageCls=d=>d==null?'':d>=AGING_ALERT?'age-hi':d>=AGING_WATCH?'age-mid':'';
+const dash=v=>v==null?'—':v;
+const tcCell=a=>pendingTcIds?nf(a.tcs.size):'—';
+
+/* ═════════════════════════════════════════════════════════════
+   Render
+   ═════════════════════════════════════════════════════════════ */
+function renderAll(){
+  renderToolbar();renderKpis();renderStream();renderSeverity();renderAging();renderRank('who');renderRank('org');renderList();renderFoot();
+}
+
+function renderToolbar(){
+  {
+    const n=BUGS.filter(b=>isReadyForRetest(b)&&(F.closed||isOpen(b))).length;
+    document.getElementById('lbl-retest-t').textContent=`Exclude Ready for Retest (${n})`;
+    const states=new Map();
+    for(const b of BUGS)states.set(b.state||'—',(states.get(b.state||'—')||0)+1);
+    document.getElementById('lbl-retest').title=n?`Hides the ${n} defect(s) in state "Ready for Retest"`
+      :'No defect is in state "Ready for Retest". States in the data: '+[...states].map(([k,v])=>`${k} (${v})`).join(', ');
+  }
+  document.getElementById('sev-chips').innerHTML=SEV_ORDER.map(k=>{
+    const m=SEV_META[k];
+    return`<button class="chip ${F.sev.has(k)?'on':''}" data-f="sev" data-v="${k}" title="${esc(m.name)}"><span class="dot" style="background:${m.color}"></span>${k==='n'?'No sev':m.lbl}</button>`;
+  }).join(' ');
+  const s12=F.sev.size===2&&F.sev.has('1')&&F.sev.has('2');
+  document.querySelector('.toolbar [data-preset="s12"]').classList.toggle('on',s12);
+
+  const chips=[];
+  const add=(label,key,val)=>chips.push(`<span class="af" data-rm="${key}" data-val="${esc(val)}">${esc(label)}<b>×</b></span>`);
+  if(F.stream)add('Area: '+F.stream,'stream','');
+  if(F.org)add('Organization: '+F.org,'org','');
+  if(F.who)add('Assigned to: '+F.who,'who','');
+  for(const k of F.sev)add('Severity: '+(k==='n'?'none':SEV_META[k].lbl),'sev',k);
+  for(const k of F.age)add('Aging: '+AGE_BUCKETS.find(x=>x.k===k)?.lbl,'age',k);
+  if(F.q)add('Search: '+F.q,'q','');
+  const box=document.getElementById('active-filters');
+  box.innerHTML=chips.length?`<span class="tb-label">Filtered by</span>${chips.join('')}<button class="btn" onclick="clearAll()">Clear all</button>`:'';
+  box.querySelectorAll('[data-rm]').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.rm;
+    if(k==='sev'||k==='age')F[k].delete(el.dataset.val);
+    else if(k==='q'){F.q='';document.getElementById('q').value=''}
+    else F[k]=null;
+    renderAll();
+  });
+}
+
+function renderKpis(){
+  const list=bugsFor(null),a=agg(list);
+  const unassigned=list.filter(b=>!b.who.trim()).length;
+  const old=list.filter(b=>b.aging!=null&&b.aging>=AGING_ALERT).length;
+  const tile=(cls,v,l,s,preset)=>`<div class="kpi ${cls}"${preset?` data-preset="${preset}" title="Click to filter"`:''}>
+    <div class="kpi-v">${v}</div><div class="kpi-l">${l}</div><div class="kpi-s">${s||'&nbsp;'}</div></div>`;
+  document.getElementById('kpis').innerHTML=
+    tile('',nf(a.n),F.closed?'Defects':'Open defects',`${nf(BUGS.filter(isOpen).length)} open in total`)+
+    tile('red',nf(a.p12),'S1 + S2 — prioritise',`${nf(a.sev[1])} × S1 · ${nf(a.sev[2])} × S2`,'s12')+
+    tile('amber',a.avg==null?'—':`${a.avg}<small>d</small>`,'Average aging',a.oldest==null?'':`oldest: ${a.oldest} days`)+
+    tile('red',nf(old),`Aging ≥ ${AGING_ALERT} days`,'defects open too long','old')+
+    tile('amber',nf(a.stale),`No update ≥ ${STALE_DAYS} days`,'chase for a status')+
+    tile('gray',nf(unassigned),'Nobody assigned','no Assigned To')+
+    tile('acc',pendingTcIds?nf(a.tcs.size):'—','Test cases impacted','not yet Passed / N/A');
+}
+
+function renderStream(){
+  const list=bugsFor('stream');
+  const groups=new Map([...GROUPS.keys()].map(n=>[n,[]]));
+  for(const b of list){const k=canonStream(b);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b)}
+  const rows=[...groups].map(([name,bs])=>({name,bs,a:agg(bs),poc:ownerOf(name),ws:GROUPS.get(name)?.streams||[]}))
+    .sort((x,y)=>y.a.p12-x.a.p12||y.a.n-x.a.n||(y.a.oldest??-1)-(x.a.oldest??-1)||x.name.localeCompare(y.name));
+  const max=Math.max(1,...rows.map(r=>r.a.n));
+  const tot=agg(list);
+  const sevCell=(n,cls)=>n?`<span class="cnt ${cls||''}">${n}</span>`:`<span class="cnt z">0</span>`;
+
+  const body=rows.map(r=>{
+    const a=r.a,pw=a.p12/max*100,ow=(a.n-a.p12)/max*100;
+    const pocHtml=r.poc?`<span class="poc">${esc(r.poc)}</span>`
+      :`<span class="poc warn">${r.name===NOT_SET?'Work Stream not filled in — nobody to chase':'Work Stream not in the table'}</span>`;
+    const wsHtml=r.ws.length?`<span class="wsl">${r.ws.map(esc).join(' · ')}</span>`:'<span class="wsl">—</span>';
+    return`<tr data-f="stream" data-v="${esc(r.name)}" class="${F.stream===r.name?'sel':''}${a.n?'':' zero'}" title="Click to list only ${esc(r.name)}">
+      <td class="ws">${esc(r.name)}</td><td>${pocHtml}</td><td>${wsHtml}</td>
+      <td><div class="mb"><div class="mb-t">${a.p12?`<i class="p" style="width:${pw}%"></i>`:''}${a.n-a.p12?`<i class="o" style="width:${ow}%"></i>`:''}</div><b class="num">${a.n}</b></div></td>
+      <td class="c">${sevCell(a.sev[1],'s1')}</td><td class="c">${sevCell(a.sev[2],'s2')}</td>
+      <td class="c">${sevCell(a.sev[3])}</td><td class="c">${sevCell(a.sev[4])}</td><td class="c">${sevCell(a.sev.n)}</td>
+      <td class="r num ${ageCls(a.oldest)}">${dash(a.oldest)}</td><td class="r num">${dash(a.avg)}</td>
+      <td class="r num ${a.stale?'stale':''}">${a.stale||0}</td><td class="r num">${tcCell(a)}</td></tr>`;
+  }).join('');
+
+  document.getElementById('sec-stream').innerHTML=`
+    <div class="sec-h"><div class="sec-t">Defects by Assigned Work Stream — grouped by area</div>
+      <div class="legend"><span><i class="lg-p"></i>S1 + S2</span><span><i class="lg-o"></i>Other severities</span>
+      <span class="sec-n">Ordered by S1 + S2, then total. Click a row to see its defects.</span></div></div>
+    <div class="tw"><table><thead><tr>
+      <th>Area</th><th>Responsible</th><th>Work Streams</th><th>Defects</th>
+      <th class="c" title="Critical">S1</th><th class="c" title="High">S2</th><th class="c" title="Medium">S3</th><th class="c" title="Low">S4</th><th class="c" title="No severity set">No sev</th>
+      <th class="r" title="Age in days of the oldest defect">Oldest (d)</th><th class="r" title="Average age in days">Avg (d)</th>
+      <th class="r" title="No update for ${STALE_DAYS} days or more">No update ≥${STALE_DAYS}d</th>
+      <th class="r" title="Test cases linked to these defects that have not Passed">TCs impacted</th></tr></thead>
+      <tbody>${body}
+      <tr class="tot"><td>Total</td><td></td><td></td><td class="num">${tot.n}</td>
+        <td class="c num">${tot.sev[1]}</td><td class="c num">${tot.sev[2]}</td><td class="c num">${tot.sev[3]}</td><td class="c num">${tot.sev[4]}</td><td class="c num">${tot.sev.n}</td>
+        <td class="r num">${dash(tot.oldest)}</td><td class="r num">${dash(tot.avg)}</td><td class="r num">${tot.stale}</td><td class="r num">${tcCell(tot)}</td></tr>
+      </tbody></table></div>`;
+}
+
+function renderSeverity(){
+  const a=agg(bugsFor('sev'));
+  const tiles=SEV_ORDER.map(k=>{
+    const m=SEV_META[k],n=a.sev[k];
+    return`<div class="tile ${F.sev.has(k)?'on':''}" style="--c:${m.color}" data-f="sev" data-v="${k}" title="Click to filter ${esc(m.name)}">
+      <div class="tile-v" style="color:${m.color}">${n}</div><div class="tile-l">${k==='n'?'No severity':m.lbl+' · '+m.name}</div>
+      <div class="tile-s">${a.n?Math.round(n/a.n*100):0}%</div></div>`;
+  }).join('');
+  document.getElementById('sec-sev').innerHTML=`
+    <div class="sec-h"><div class="sec-t">Severity</div><span class="sec-n">Priority: S1 and S2 first</span></div>
+    <div class="tiles">${tiles}</div>`;
+}
+
+function renderAging(){
+  const list=bugsFor('age');
+  const by=new Map(AGE_BUCKETS.map(b=>[b.k,[]]));
+  for(const b of list){const k=ageKey(b.aging);if(by.has(k))by.get(k).push(b)}
+  const max=Math.max(1,...[...by.values()].map(v=>v.length));
+  const rows=AGE_BUCKETS.map(bk=>{
+    const bs=by.get(bk.k),p=bs.filter(b=>b.sev===1||b.sev===2).length;
+    return`<div class="rb ${F.age.has(bk.k)?'on':''}" data-f="age" data-v="${bk.k}" title="Click to list defects aged ${esc(bk.lbl)}">
+      <div class="rb-l">${bk.lbl}</div>
+      <div class="rb-b">${p?`<i class="p" style="width:${p/max*100}%"></i>`:''}${bs.length-p?`<i class="o" style="width:${(bs.length-p)/max*100}%"></i>`:''}</div>
+      <div class="rb-n">${bs.length}</div><div class="rb-s">${p?`${p} × S1/S2`:''}</div></div>`;
+  }).join('');
+  document.getElementById('sec-age').innerHTML=`
+    <div class="sec-h"><div class="sec-t">Aging — days since the defect was opened</div>
+      <div class="legend"><span><i class="lg-p"></i>S1 + S2</span><span><i class="lg-o"></i>Other</span></div></div>${rows}`;
+}
+
+const SHOW={who:12};
+function renderRank(dim){
+  const isWho=dim==='who';
+  const list=bugsFor(dim);
+  const by=new Map();
+  for(const b of list){const k=isWho?whoOf(b):orgOf(b);if(!by.has(k))by.set(k,[]);by.get(k).push(b)}
+  let rows=[...by].map(([name,bs])=>({name,a:agg(bs)}))
+    .sort((x,y)=>y.a.n-x.a.n||y.a.p12-x.a.p12||x.name.localeCompare(y.name));
+  const total=rows.length;
+  if(isWho&&SHOW.who&&rows.length>SHOW.who){
+    const keep=rows.slice(0,SHOW.who);
+    if(F.who&&!keep.some(r=>r.name===F.who)){const sel=rows.find(r=>r.name===F.who);if(sel)keep.push(sel)}
+    rows=keep;
+  }
+  const max=Math.max(1,...rows.map(r=>r.a.n));
+  const key=isWho?'who':'org';
+  const html=rows.length?rows.map(r=>{
+    const a=r.a;
+    return`<div class="rb ${F[key]===r.name?'on':''}" data-f="${key}" data-v="${esc(r.name)}" title="${esc(r.name)} — ${a.n} defect(s), oldest ${dash(a.oldest)} d. Click to filter.">
+      <div class="rb-l">${esc(r.name)}</div>
+      <div class="rb-b">${a.p12?`<i class="p" style="width:${a.p12/max*100}%"></i>`:''}${a.n-a.p12?`<i class="o" style="width:${(a.n-a.p12)/max*100}%"></i>`:''}</div>
+      <div class="rb-n">${a.n}</div>
+      <div class="rb-s">${a.p12?`${a.p12} × S1/S2 · `:''}oldest ${dash(a.oldest)}d</div></div>`;
+  }).join(''):'<div class="empty">No defects.</div>';
+  const more=isWho&&total>12?`<button class="btn more" onclick="SHOW.who=SHOW.who?0:12;renderRank('who')">${SHOW.who?`Show all ${total} people`:'Show top 12 only'}</button>`:'';
+  document.getElementById('sec-'+dim).innerHTML=`
+    <div class="sec-h"><div class="sec-t">${isWho?'Assigned To — who holds the most defects':'Assigned Organization'}</div>
+      <div class="legend"><span><i class="lg-p"></i>S1 + S2</span><span><i class="lg-o"></i>Other</span></div></div>${html}${more}`;
+}
+
+/* ── the list ── */
+let SORT={col:'aging',dir:-1};
+const SORTERS={
+  sev:b=>b.sev??9, id:b=>b.id, title:b=>b.title.toLowerCase(), state:b=>b.state.toLowerCase(),
+  stream:b=>canonStream(b).toLowerCase(), ws:b=>rawStream(b).toLowerCase(), org:b=>orgOf(b).toLowerCase(), who:b=>whoOf(b).toLowerCase(),
+  aging:b=>b.aging??-1, upd:b=>b.sinceUpdate??-1, tcs:b=>(b.impacted?b.impacted.length:-1),
+};
+function sortBy(col){
+  if(!SORTERS[col])return;
+  SORT=SORT.col===col?{col,dir:-SORT.dir}:{col,dir:(col==='aging'||col==='upd'||col==='tcs')?-1:1};
+  renderList();
+}
+function sortedList(){
+  const f=SORTERS[SORT.col];
+  return bugsFor(null).sort((a,b)=>{
+    const x=f(a),y=f(b);
+    const c=x<y?-1:x>y?1:0;
+    // ties: oldest first, then the lower (worse) severity number, then id
+    return (c*SORT.dir)||((b.aging??-1)-(a.aging??-1))||((a.sev??9)-(b.sev??9))||(a.id-b.id);
+  });
+}
+function renderList(){
+  const list=sortedList();
+  const th=(col,label,cls)=>`<th data-sort="${col}" class="${cls||''}">${label}${SORT.col===col?`<span class="arr">${SORT.dir>0?'▲':'▼'}</span>`:''}</th>`;
+  const rows=list.map(b=>{
+    const m=SEV_META[b.sevKey];
+    return`<tr class="${b.sev===1?'p1':b.sev===2?'p2':''}">
+      <td><span class="sev ${m.cls}" title="${esc(m.name)}">${m.lbl}</span></td>
+      <td><a class="wi" href="${WI_BASE}${b.id}" target="_blank" rel="noopener">#${b.id}</a></td>
+      <td class="t" title="${esc(b.title)}">${esc(b.title)}</td>
+      <td class="ed" data-edit="state" data-id="${b.id}"><span class="st">${esc(b.state||'—')}</span><span class="pen">✎</span></td>
+      <td>${esc(canonStream(b))}</td><td class="wsl-c" title="${esc(rawStream(b))}">${esc(rawStream(b))}</td>
+      ${FIELDS.org?`<td class="ed" data-edit="org" data-id="${b.id}">${esc(orgOf(b))}<span class="pen">✎</span></td>`:`<td>${esc(orgOf(b))}</td>`}
+      <td class="ed" data-edit="who" data-id="${b.id}">${esc(whoOf(b))}<span class="pen">✎</span></td>
+      <td class="r num ${ageCls(b.aging)}">${dash(b.aging)}</td>
+      <td class="r num ${b.sinceUpdate!=null&&b.sinceUpdate>=STALE_DAYS?'stale':''}">${dash(b.sinceUpdate)}</td>
+      <td class="r num" title="${b.tcIds.length} linked work item(s)">${b.impacted?b.impacted.length:'—'}</td></tr>`;
+  }).join('');
+  document.getElementById('sec-list').innerHTML=`
+    <div class="sec-h"><div class="sec-t">Defect list</div>
+      <span class="sec-n">${nf(list.length)} defect(s) · click a column to sort · dark-red edge = S1, red edge = S2${EDIT?' · <b style="color:var(--acc)">EDIT MODE: click State, Organization or Assigned To to change it in Azure DevOps</b>':''}</span></div>
+    ${list.length?`<div class="tw"><table class="list"><thead><tr>
+      ${th('sev','Sev')}${th('id','ID')}${th('title','Title')}${th('state','State')}${th('stream','Area')}${th('ws','Work Stream')}${th('org','Organization')}${th('who','Assigned To')}
+      ${th('aging','Aging (d)','r')}${th('upd','Last update (d ago)','r')}${th('tcs','TCs impacted','r')}</tr></thead><tbody>${rows}</tbody></table></div>`
+      :'<div class="empty">No defect matches the current filters.</div>'}`;
+}
+
+function renderFoot(){
+  document.getElementById('foot').innerHTML=
+    `<b>Definitions.</b> Open = state is not Closed, Done, Rejected or Cancelled ("Include closed / rejected / cancelled" shows them). "Exclude Ready for Retest" hides defects waiting for the tester to confirm the fix. Aging = days since the defect was created (days to close, for closed ones). `+
+    `Last update = days since the defect was last changed in Azure DevOps. S1–S4 come from <i>Defect Severity</i>. `+
+    `TCs impacted = test cases linked to the defect that are in the SIT2 plans and have not Passed (N/A excluded); test cases still in the SIT1 plan are not counted. `+
+    `Scope: iteration <i>${esc(ITERATION)}</i>.`;
+}
+
+/* ── export ── */
+function exportList(){
+  const list=sortedList();
+  if(!list.length){alert('Nothing to export.');return}
+  const rows=[['Severity','ID','Title','State','Area','Responsible','Work Stream','Organization','Assigned To','Aging (days)','Last update (days ago)','TCs impacted','Link']];
+  for(const b of list)rows.push([SEV_META[b.sevKey].lbl,b.id,b.title,b.state,canonStream(b),ownerOf(canonStream(b))||'',rawStream(b),orgOf(b),whoOf(b),
+    b.aging??'',b.sinceUpdate??'',b.impacted?b.impacted.length:'',WI_BASE+b.id]);
+  const stamp=new Date().toISOString().slice(0,10);
+  if(typeof XLSX!=='undefined'){
+    const ws=XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols']=rows[0].map((_,i)=>({wch:Math.min(60,Math.max(10,...rows.map(r=>String(r[i]??'').length+2)))}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Defects');
+    XLSX.writeFile(wb,`SIT2_defects_${stamp}.xlsx`);
+  }else{
+    const csv=rows.map(r=>r.map(v=>{const s=String(v??'');return/[",;\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(';')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'}));
+    a.download=`SIT2_defects_${stamp}.csv`;a.click();URL.revokeObjectURL(a.href);
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════
+   Sign-in and bootstrap
+   ═════════════════════════════════════════════════════════════ */
+function askForPat(message){
+  const ov=document.getElementById('overlay');ov.style.display='flex';
+  document.getElementById('ov-msg').textContent='Sign in to Azure DevOps';
+  document.getElementById('ov-bar').style.width='0%';
+  document.getElementById('ov-err').style.display='none';
+  const w=document.getElementById('pat-warn');w.textContent=message||'';w.classList.toggle('show',!!message);
+  document.getElementById('pat-box').classList.add('open');
+  const i=document.getElementById('pat-input');i.value='';setTimeout(()=>i.focus(),50);
+}
+function hidePatPrompt(){document.getElementById('pat-box').classList.remove('open');document.getElementById('pat-input').value=''}
+async function patWorks(){
+  try{
+    const r=await fetch(`${BASE}/testplan/plans/${PLAN_IDS[0]}?api-version=7.1`,{headers:{Authorization:AUTH}});
+    const ct=(r.headers.get('content-type')||'').toLowerCase();
+    if(r.status===203||r.status===401||(r.ok&&ct.includes('text/html')))
+      return{ok:false,msg:'Azure DevOps rejected that token. Check it has not expired and that it is for the VBM-IT-ADO organization.'};
+    if(r.ok)return{ok:true};
+    if(r.status===403)return{ok:false,msg:'That token is valid but lacks permission. It needs Test Management (read) and Work Items (read).'};
+    return{ok:false,msg:`Azure DevOps answered HTTP ${r.status}.`};
+  }catch(e){
+    return{ok:false,msg:`No reply came back from dev.azure.com. Either the token is expired or for another organization (Azure DevOps then redirects to a host the browser blocks), or nothing is reaching the site (VPN, proxy, firewall). Open https://dev.azure.com/${ORG} in a tab: if it loads, the token is the problem.`};
+  }
+}
+async function submitPat(){
+  const val=document.getElementById('pat-input').value.trim();
+  if(!val)return askForPat('Paste a token to continue.');
+  const w=document.getElementById('pat-warn');w.textContent='Checking…';w.classList.add('show');
+  setPat(val,document.getElementById('pat-remember').checked);
+  const res=await patWorks();
+  if(!res.ok){setPat('',false);return askForPat(res.msg)}
+  hidePatPrompt();reloadData();
+}
+
+async function reloadData(){
+  document.getElementById('overlay').style.display='flex';
+  document.getElementById('ov-err').style.display='none';
+  if(!PAT&&!loadPat())return askForPat();
+  setProgress(2,'Checking your access…');
+  const res=await patWorks();
+  if(!res.ok){setPat('',false);return askForPat(res.msg)}
+  hidePatPrompt();
+  try{
+    await loadBugs();
+    const bn=document.getElementById('banner');
+    bn.textContent=LOAD_NOTES.join('\n');bn.classList.toggle('show',LOAD_NOTES.length>0);
+    renderAll();
+    document.getElementById('updated-at').textContent='Updated at '+
+      new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'})+' BRT';
+  }catch(err){
+    console.error(err);
+    if(err.isAuth){setPat('',false);return askForPat(err.message)}
+    const el=document.getElementById('ov-err');el.textContent='Error loading:\n'+err.message;el.style.display='block';
+    document.getElementById('ov-bar').style.background='var(--failed)';
+    return;
+  }
+  setProgress(100,'Done');
+  setTimeout(()=>{document.getElementById('overlay').style.display='none'},300);
+}
+
+reloadData();
+</script>
+</body>
+</html>
